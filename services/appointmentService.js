@@ -30,7 +30,7 @@ class AppointmentService {
             // Create SMS messages with dynamic content
             const patientSMSMsg = `Hi ${patientName}, your requested appointment with AkosMD for ${appointment.date} at ${appointment.time} is awaiting confirmation, We will update you upon confirmation.`;
            // patient.phone = '9711500543';
-            await sendSms(patient.phone, patientSMSMsg, "1007457160894207069");
+           // await sendSms(patient.phone, patientSMSMsg, "1007457160894207069");
 
             AcrossAssistService.sendWebhook(AcrossAssistService.SOURCES.DOCTOR_APPOINTMENT, appointment.id, 'booked');
 
@@ -403,7 +403,7 @@ class AppointmentService {
             const patientName = patient.first_name +' '+patient.last_name;
             // Create SMS messages with dynamic content
             const patientSMSMsg = `Hi ${patientName}, your requested appointment with AkosMD for ${date} at ${time} is awaiting confirmation, We will update you upon confirmation.`;
-            await sendSms(patient.phone, patientSMSMsg, "1007457160894207069");
+           // await sendSms(patient.phone, patientSMSMsg, "1007457160894207069");
 
             return updatedAppointment;
         } catch (error) {
@@ -435,8 +435,8 @@ class AppointmentService {
             const patientSMSMsg = `Hi ${patientName}, we regret to inform you that your call scheduled for ${appointment.date} at ${appointment.time} has been cancelled. Team AkosMD`;
             const doctorSMSMsg = `Hi ${doctorName}, the call with ${patientName} scheduled for ${appointment.date} at ${appointment.time} has been cancelled. Team AkosMD.`;
 
-            await sendSms(patient.phone, patientSMSMsg, "1007143436825772656");
-            await sendSms(doctor.phoneNo, doctorSMSMsg, "1007329269383755445");
+           // await sendSms(patient.phone, patientSMSMsg, "1007143436825772656");
+          //  await sendSms(doctor.phoneNo, doctorSMSMsg, "1007329269383755445");
              //Trigger Notification
              const patientNotifyData = {
                 "title" : "Call Cancelled",
@@ -502,8 +502,8 @@ class AppointmentService {
                 // Create SMS messages with dynamic content
                 const patientSMSMsg = `Hi ${patientName}, your telehealth call with AkosMD has been confirmed for ${appointment.date} at ${appointment.time}. Reach out to us if you have any query.`;
                 const doctorSMSMsg = `Hi ${doctorName}, a new consultation has been scheduled with ${patientName} on ${appointment.date} at ${appointment.time}. Thankyou Team AkosMD.`;
-                await sendSms(patient.phone, patientSMSMsg, "1007625141669091757");
-                await sendSms(doctor.phoneNo, doctorSMSMsg, "1007657909759333566");
+               // await sendSms(patient.phone, patientSMSMsg, "1007625141669091757");
+             //   await sendSms(doctor.phoneNo, doctorSMSMsg, "1007657909759333566");
                  //Trigger Notification
                  const patientNotifyData = {
                     "title" : "Call Scheduled",
@@ -545,8 +545,8 @@ class AppointmentService {
                 const patientSMSMsg = `Hi ${patientName}, we regret to inform you that your call scheduled for ${appointment.date} at ${appointment.time} has been cancelled. Team AkosMD`;
                 const doctorSMSMsg = `Hi ${doctorName}, the call with ${patientName} scheduled for ${appointment.date} at ${appointment.time} has been cancelled. Team AkosMD.`;
 
-                await sendSms(patient.phone, patientSMSMsg, "1007143436825772656");
-                await sendSms(doctor.phoneNo, doctorSMSMsg, "1007329269383755445");
+              //  await sendSms(patient.phone, patientSMSMsg, "1007143436825772656");
+              //  await sendSms(doctor.phoneNo, doctorSMSMsg, "1007329269383755445");
                 //Trigger Notification
                 const patientNotifyData = {
                     "title" : "Call Cancelled",
