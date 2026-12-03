@@ -18,6 +18,7 @@ const { JWT_SECRET, PATIENT_FRONTEND_URL } = require('../config/secret');
 const { emailHelperSMTP } = require('../helpers/emailHelperSMTP');
 const EmailTemplates = require('../helpers/emailTemplates');
 const jwt = require('jsonwebtoken');
+const { getBearerToken } = require('../middleware/authorize');
 
 // how long a generated sso login code can be used
 const SSO_CODE_EXPIRY_SECONDS = 300;
@@ -66,8 +67,8 @@ class AuthController {
   // kept from main (debug helper), route is restricted to server callers with the sync api key
   static async decryptDataSample(req, res, next) {
     try {
-      const { encryptedData,IV } = req.body;
-      let result = decryptData(encryptedData,IV);
+      const { encryptedData,IV,authTag } = req.body;
+      let result = decryptData(encryptedData,IV,authTag);
       result = JSON.parse(result);
       let msgg = 'Decrypt success';
       return CommonHelper.sendSuccessUnencrypt(res, true, STATUS_CODE.HTTP_200_OK, msgg, { result });
@@ -80,8 +81,8 @@ class AuthController {
   // kept from main (debug helper), route is restricted to server callers with the sync api key
   static async getQueryStr(req, res, next) {
     try {
-      const { encryptedData,IV } = req.body;
-      let result = decryptData(encryptedData,IV);
+      const { encryptedData,IV,authTag } = req.body;
+      let result = decryptData(encryptedData,IV,authTag);
       result = JSON.parse(result);
       let msgg = 'Decrypt success';
       return CommonHelper.sendSuccessUnencrypt(res, true, STATUS_CODE.HTTP_200_OK, msgg, { result });
@@ -810,6 +811,17 @@ class AuthController {
     AuthController.logAuthError(error, req);
     return CommonHelper.sendError(res, STATUS_CODE.HTTP_500_INTERNAL_SERVER_ERROR, messages.serverError);
   }
+  }
+
+  static async logout(req, res, next) {
+    try {
+      const token = getBearerToken(req);
+      await AuthService.logout(token);
+      return CommonHelper.sendSuccess(res, true, STATUS_CODE.HTTP_200_OK, messages.logoutSuccess, {});
+    } catch (error) {
+      AuthController.logAuthError(error, req);
+      return CommonHelper.sendError(res, STATUS_CODE.HTTP_500_INTERNAL_SERVER_ERROR, messages.serverError);
+    }
   }
 
   // sign up for the external employee (old flow, no email verification)

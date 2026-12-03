@@ -36,4 +36,5 @@ router.post('/sso-verify-code',validateDataEncryption(),validateSchema(ssoVerify
 router.post('/sso-deeplink-verify',validateDataEncryption(),validateSchema(ssoDeeplinkVerifySchema), AuthController.ssoDeeplinkVerify);
 router.post('/external-signup',validateDataEncryption(),validateSchema(externalSignupSchema),AuthController.createUserBeforeEmailValidation);
 router.get('/verify-email-token',validateDataEncryption(),AuthController.verifyEmailPatient);
+router.post('/logout', jwtAuth, AuthController.logout);
 module.exports = router;

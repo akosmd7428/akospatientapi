@@ -144,6 +144,7 @@ const messages = {
     connect_invalid_code: "Invalid or expired connect access code.",
     familyMembersFetched: "Family members fetched successfully.",
     invaliddomain: "Domain is in-valid.",
+    logoutSuccess: "User logged out successfully.",
 };
 
 module.exports = { messages };

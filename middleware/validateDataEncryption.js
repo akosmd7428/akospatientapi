@@ -6,7 +6,7 @@ const decryptPayload = (payload) => {
   if (!payload || typeof payload.encryptedData !== 'string' || typeof payload.IV !== 'string') {
     throw new Error('Missing encrypted payload');
   }
-  const parsed = JSON.parse(decryptData(payload.encryptedData, payload.IV));
+  const parsed = JSON.parse(decryptData(payload.encryptedData, payload.IV, payload.authTag));
   if (parsed === null || typeof parsed !== 'object') {
     throw new Error('Invalid encrypted payload');
   }

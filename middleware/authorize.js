@@ -1,8 +1,10 @@
 const jwt = require('jsonwebtoken');
+const crypto = require('crypto');
 const { JWT_SECRET, JWT_ALGORITHM, JWT_ISSUER, DOCTOR_JWT_ISSUER } = require('../config/secret');
 const messages = require('../config/language').messages;
 const { STATUS_CODE } = require('../config/constant');
 const selectedPatient = require('./selectedPatient');
+const TokenBlacklist = require('../models/tokenBlacklist');
 
 // roles carried in the login token, the doctor token is issued by doctorportalapi with the same secret
 const ROLES = {
@@ -64,10 +66,16 @@ const unauthorized = (res, message) => {
 
 const forbidden = (res) => res.status(STATUS_CODE.HTTP_403_FORBIDDEN).send({ message: messages.accessForbidden });
 
+const isTokenBlacklisted = async (token) => {
+    const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+    const entry = await TokenBlacklist.findOne({ where: { tokenHash } });
+    return !!entry;
+};
+
 // only lets the request through when the token belongs to one of the allowed roles
 // 401: no token, or the token is malformed / expired / forged / from the wrong issuer
 // 403: a valid token, but for a role this route does not allow
-const authorize = (...allowedRoles) => (req, res, next) => {
+const authorize = (...allowedRoles) => async (req, res, next) => {
     const token = getBearerToken(req);
     if (!token) {
         return unauthorized(res, messages.tokenNotFound);
@@ -75,6 +83,14 @@ const authorize = (...allowedRoles) => (req, res, next) => {
 
     const decoded = verifyAnyLoginToken(token);
     if (!decoded) {
+        return unauthorized(res, messages.tokenInvalid);
+    }
+
+    try {
+        if (await isTokenBlacklisted(token)) {
+            return unauthorized(res, messages.tokenInvalid);
+        }
+    } catch (_err) {
         return unauthorized(res, messages.tokenInvalid);
     }
 
@@ -96,4 +112,4 @@ const authorize = (...allowedRoles) => (req, res, next) => {
 // sign options for every login token this api issues
 const loginTokenOptions = (expiresIn) => ({ expiresIn, algorithm: JWT_ALGORITHM, issuer: JWT_ISSUER });
 
-module.exports = { authorize, verifyLoginToken, getBearerToken, loginTokenOptions, ROLES };
+module.exports = { authorize, verifyLoginToken, getBearerToken, loginTokenOptions, isTokenBlacklisted, ROLES };

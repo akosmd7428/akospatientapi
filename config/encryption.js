@@ -1,46 +1,41 @@
-//import crypto from 'crypto';
 const crypto = require('crypto');
-const { DATA_ENCRYPTION_KEY, DATA_ENCRYPTION_IV, ALGORITHM } = require('./secret');
-// Define the encryption method and key
-const algorithm = ALGORITHM || 'aes-256-cbc'; // AES-256 requires a 32-byte key, the default matches the frontends
-const key = DATA_ENCRYPTION_KEY; // 32 characters, from .env
-const iv = DATA_ENCRYPTION_IV; // 16 bytes as hex, from .env
-const ivBuffer = Buffer.from(iv, 'hex');
-// console.log('algo',algorithm);
-// console.log('key',key);
-// console.log('iv',iv);
-// Function to encrypt data
+const { DATA_ENCRYPTION_KEY } = require('./secret');
+
+const GCM_ALGORITHM = 'aes-256-gcm';
+const CBC_ALGORITHM = 'aes-256-cbc';
+const GCM_NONCE_LENGTH = 12; // 96-bit nonce per NIST SP 800-38D
+const key = DATA_ENCRYPTION_KEY;
+
 function encryptData(plaintext) {
-   // console.log(plaintext);
-    try{ 
+    try {
         if (key.length !== 32) {
             throw new Error('AES-256 requires a 32-byte key');
         }
-
-        if (ivBuffer.length !== 16) {
-            throw new Error('AES-256-CBC requires a 16-byte IV');
-        } 
-        const cipher = crypto.createCipheriv(algorithm, key, ivBuffer);
+        const iv = crypto.randomBytes(GCM_NONCE_LENGTH);
+        const cipher = crypto.createCipheriv(GCM_ALGORITHM, key, iv);
         let encrypted = cipher.update(plaintext, 'utf8', 'hex');
         encrypted += cipher.final('hex');
-       // console.log("after",encrypted);
-        return { IV: ivBuffer.toString('hex'), encryptedData: encrypted }; // Return IV and encrypted data
-    }catch(error){
-        console.log(error.message)
+        const authTag = cipher.getAuthTag().toString('hex');
+        return { IV: iv.toString('hex'), encryptedData: encrypted, authTag };
+    } catch (error) {
+        console.log(error.message);
     }
 }
 
-// Function to decrypt data
-function decryptData(encryptedData, iv) {  
-   // ivBufferD = Buffer.from(iv, 'hex');
-    const decipher = crypto.createDecipheriv(algorithm, key, Buffer.from(iv, 'hex'));   
+function decryptData(encryptedData, iv, authTag) {
+    const ivBuffer = Buffer.from(iv, 'hex');
+    if (authTag) {
+        const decipher = crypto.createDecipheriv(GCM_ALGORITHM, key, ivBuffer);
+        decipher.setAuthTag(Buffer.from(authTag, 'hex'));
+        let decrypted = decipher.update(encryptedData, 'hex', 'utf8');
+        decrypted += decipher.final('utf8');
+        return decrypted;
+    }
+    // CBC fallback for clients not yet migrated to GCM
+    const decipher = crypto.createDecipheriv(CBC_ALGORITHM, key, ivBuffer);
     let decrypted = decipher.update(encryptedData, 'hex', 'utf8');
-    decrypted += decipher.final('utf8');  
+    decrypted += decipher.final('utf8');
     return decrypted;
 }
 
-module.exports = {
-    encryptData,decryptData
-};
-
-
+module.exports = { encryptData, decryptData };

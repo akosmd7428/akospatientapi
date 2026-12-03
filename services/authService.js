@@ -6,6 +6,7 @@ const crypto = require('crypto');
 const ConnectedCompaniesPatient = require('../models/connectedCompaniesPatient');
 const CareNavigator = require('../models/careNavigatorModel');
 const Hr = require('../models/hrModel');
+const TokenBlacklist = require('../models/tokenBlacklist');
 
 const INVALID_LOGIN = 'Invalid email or password';
 
@@ -81,6 +82,14 @@ class AuthService {
     const token = jwt.sign({ id: user.id, email: user.email, role: getRole }, process.env.JWT_SECRET, loginTokenOptions('1d'));
 
     return { token, user, role: loginRole.role };
+  }
+
+  static async logout(token) {
+    const decoded = jwt.decode(token);
+    if (!decoded || !decoded.exp) return;
+    const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+    const expiresAt = new Date(decoded.exp * 1000);
+    await TokenBlacklist.findOrCreate({ where: { tokenHash }, defaults: { expiresAt } });
   }
 
   // extraClaims carries act/actId when a care navigator signs in as the patient

@@ -41,16 +41,18 @@ class CommonHelper {
          additionalData = JSON.stringify(dataJson);
          let encryted = encryptData(additionalData)
          let encryptedData = encryted.encryptedData;
-         let IV = encryted.IV;      
+         let IV = encryted.IV;
+         let authTag = encryted.authTag;
          res.status(statusCode).json({
                  encryptedData,
-                 IV               
+                 IV,
+                 authTag
              });
      }
      static sendError(res, statusCode, message, errors = []) {
         errors = CommonHelper.safeErrors(statusCode, errors);
 
-        let dataJson = { 
+        let dataJson = {
             success: false,
             message,
             errors
@@ -59,10 +61,12 @@ class CommonHelper {
         let additionalData = JSON.stringify(dataJson);
         let encryted = encryptData(additionalData)
         let encryptedData = encryted.encryptedData;
-        let IV = encryted.IV;      
+        let IV = encryted.IV;
+        let authTag = encryted.authTag;
         res.status(statusCode).json({
                 encryptedData,
-                IV               
+                IV,
+                authTag
             });
 
         // res.status(statusCode).json({
@@ -72,16 +76,14 @@ class CommonHelper {
         // });
     }
 
-    static sendEncryptData(res, data, statusCode, message, additionalData = {}) {  
-        //console.log(additionalData);
+    static sendEncryptData(res, data, statusCode, message, additionalData = {}) {
         let encryted = encryptData(JSON.stringify(additionalData));
-        //console.log(encryted);
         res.status(statusCode).json({
              success: true,
              message,
              data,
              encryted
-         });  
+         });
      }
 
      static generateUuidV4() {

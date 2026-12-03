@@ -62,7 +62,7 @@ const BITLY_ACCESS_TOKEN = process.env.BITLY_ACCESS_TOKEN;
 const ALGORITHM = process.env.ALGORITHM;
 
 // stop the app at startup when a required security value is missing from .env
-const REQUIRED_SECURITY_ENV = ['JWT_SECRET', 'DATA_ENCRYPTION_KEY', 'DATA_ENCRYPTION_IV', 'AES_SECRET_KEY', 'PRESCRIPTION_LINK_SECRET'];
+const REQUIRED_SECURITY_ENV = ['JWT_SECRET', 'DATA_ENCRYPTION_KEY', 'AES_SECRET_KEY', 'PRESCRIPTION_LINK_SECRET'];
 const missingSecurityEnv = REQUIRED_SECURITY_ENV.filter(name => !process.env[name]);
 if (missingSecurityEnv.length) {
     throw new Error(`Missing required security values in .env: ${missingSecurityEnv.join(', ')}`);
