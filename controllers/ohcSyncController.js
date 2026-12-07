@@ -19,11 +19,35 @@ const AppointmentService = require('../services/appointmentService');
 const ConnectAccessService = require('../services/connectAccessService');
 const ChatService = require('../services/chatService');
 
+const isSyncCompanyAllowed = (req, companyId) => {
+    const allowed = req.syncAllowedCompanyIds;
+    if (!allowed) return false;
+    if (allowed === true) return true;
+    return allowed.includes(Number(companyId));
+};
+
+const syncCompanyDenied = (res) =>
+    CommonHelper.sendErrorUnencrypt(res, STATUS_CODE.HTTP_403_FORBIDDEN, 'API key is not authorized for this company');
+
+const isSyncPatientAllowed = async (req, patientId) => {
+    const allowed = req.syncAllowedCompanyIds;
+    if (!allowed) return false;
+    if (allowed === true) return true;
+    for (const companyId of allowed) {
+        if (await PatientService.isCompanyPatient(companyId, patientId)) return true;
+    }
+    return false;
+};
+
 // validate { company_id, patient_id, ... } and check the patient belongs to that company;
-// sends the 400 / 404 and returns null when it does not
-const validateCompanyPatient = async (schema, input, res) => {
+// sends the 400 / 403 / 404 and returns null when it does not
+const validateCompanyPatient = async (schema, input, req, res) => {
     const value = validateInput(schema, input, res);
     if (!value) return null;
+    if (!isSyncCompanyAllowed(req, value.company_id)) {
+        syncCompanyDenied(res);
+        return null;
+    }
     if (!await PatientService.isCompanyPatient(value.company_id, value.patient_id)) {
         CommonHelper.sendErrorUnencrypt(res, STATUS_CODE.HTTP_404_NOT_FOUND, messages.ohcPatientNotInCompany);
         return null;
@@ -57,6 +81,7 @@ class OhcSyncController {
                 return res.status(STATUS_CODE.HTTP_400_BAD_REQUEST).json({ success: false, errors: error.details.map(detail => detail.message) });
             }
             const { companyId, search } = value;
+            if (!isSyncCompanyAllowed(req, companyId)) return syncCompanyDenied(res);
             const patients = await PatientService.getCompanyPatients(companyId, search);
 
             return CommonHelper.sendSuccessUnencrypt(res, true, STATUS_CODE.HTTP_200_OK, messages.companyPatientsFetched, { patients });
@@ -71,6 +96,7 @@ class OhcSyncController {
         try {
             const value = validateInput(ohcCreatePatientSchema, req.body, res);
             if (!value) return;
+            if (!isSyncCompanyAllowed(req, value.company_id)) return syncCompanyDenied(res);
             const result = await PatientService.createOhcPatient({
                 company_id: value.company_id,
                 email: value.email_id,
@@ -96,6 +122,7 @@ class OhcSyncController {
     // active vital monitoring devices with their input fields, same data as /vital-monitoring/get-device
     static async getDevice(req, res) {
         try {
+            if (!req.syncAllowedCompanyIds) return syncCompanyDenied(res);
             const deviceDetails = await VitalMonitoringService.getDeviceDetails();
             return CommonHelper.sendSuccessUnencrypt(res, true, STATUS_CODE.HTTP_200_OK, messages.vitalDeviceFetched, { deviceDetails });
         } catch (error) {
@@ -109,6 +136,7 @@ class OhcSyncController {
         try {
             const value = validateInput(vitalPatientSchema, req.query, res);
             if (!value) return;
+            if (!await isSyncPatientAllowed(req, value.patient_id)) return syncCompanyDenied(res);
             const monitoryDetails = await VitalMonitoringService.getDeviceMonitoring(value.patient_id);
             return CommonHelper.sendSuccessUnencrypt(res, true, STATUS_CODE.HTTP_200_OK, messages.vitalDeviceFetched, { monitoryDetails });
         } catch (error) {
@@ -122,6 +150,7 @@ class OhcSyncController {
         try {
             const value = validateInput(postVitalMonitoringSchema, req.body, res);
             if (!value) return;
+            if (!await isSyncPatientAllowed(req, value.patient_id)) return syncCompanyDenied(res);
             const { patient_id, deviceDetails } = value;
             // only the reading columns are taken from the request
             const flattenedFields = deviceDetails.flatMap(device =>
@@ -148,6 +177,7 @@ class OhcSyncController {
         try {
             const value = validateInput(vitalDetailMonitoringSchema, req.query, res);
             if (!value) return;
+            if (!await isSyncPatientAllowed(req, value.patient_id)) return syncCompanyDenied(res);
             const { patient_id, device_id, from_date = '', to_date = '' } = value;
             const monitoringData = await VitalMonitoringService.getVitalMonitoringDetails(patient_id, device_id, from_date, to_date);
             return CommonHelper.sendSuccessUnencrypt(res, true, STATUS_CODE.HTTP_200_OK, messages.vitalDeviceFetched, { monitoringData });
@@ -162,6 +192,7 @@ class OhcSyncController {
         try {
             const value = validateInput(vitalPatientDeviceSchema, req.query, res);
             if (!value) return;
+            if (!await isSyncPatientAllowed(req, value.patient_id)) return syncCompanyDenied(res);
             const deviceComments = await VitalMonitoringService.getDeviceComment(value.patient_id, value.device_id);
             return CommonHelper.sendSuccessUnencrypt(res, true, STATUS_CODE.HTTP_200_OK, messages.vitalDeviceFetched, { deviceComments });
         } catch (error) {
@@ -175,6 +206,7 @@ class OhcSyncController {
         try {
             const value = validateInput(postDeviceCommentSchema, req.body, res);
             if (!value) return;
+            if (!await isSyncPatientAllowed(req, value.patient_id)) return syncCompanyDenied(res);
             const { patient_id, device_id, comment, created_by, user_type } = value;
             const deviceComments = await VitalMonitoringService.postDeviceComment({ patient_id, device_id, comment, created_by, user_type, status: 1 });
             return CommonHelper.sendSuccessUnencrypt(res, true, STATUS_CODE.HTTP_200_OK, messages.vitalDeviceFetched, { deviceComments });
@@ -187,7 +219,7 @@ class OhcSyncController {
     // same data as /appointment/talkToDoctor, for a patient of the company; 404 when no doctor is available
     static async talkToDoctor(req, res) {
         try {
-            const value = await validateCompanyPatient(ohcCompanyPatientSchema, req.query, res);
+            const value = await validateCompanyPatient(ohcCompanyPatientSchema, req.query, req, res);
             if (!value) return;
             const response = await AppointmentController.buildTalkToDoctorResponse(value.patient_id);
             if (!response) {
@@ -203,7 +235,7 @@ class OhcSyncController {
     // one time connect-api code for the patient (x-connect-code + x-patient-id), same as /connect-access/generate-code
     static async connectCode(req, res) {
         try {
-            const value = await validateCompanyPatient(ohcCompanyPatientSchema, req.body, res);
+            const value = await validateCompanyPatient(ohcCompanyPatientSchema, req.body, req, res);
             if (!value) return;
             const { code, expiresIn } = await ConnectAccessService.generateCode(value.patient_id);
             return CommonHelper.sendSuccessUnencrypt(res, true, STATUS_CODE.HTTP_200_OK, messages.connect_code_generated, { code, expires_in: expiresIn });
@@ -216,7 +248,7 @@ class OhcSyncController {
     // connect-api access token (X-AUTH-TOKEN) for the patient, same as /appointment/connect-token
     static async connectToken(req, res) {
         try {
-            const value = await validateCompanyPatient(ohcCompanyPatientSchema, req.body, res);
+            const value = await validateCompanyPatient(ohcCompanyPatientSchema, req.body, req, res);
             if (!value) return;
             const accessToken = await AppointmentService.getConnectToken(value.patient_id);
             if (!accessToken) {
@@ -233,7 +265,7 @@ class OhcSyncController {
     // socket token for the ohc portal: joins the socket as this patient, call events only (socket/ohcCallToken.js)
     static async socketToken(req, res) {
         try {
-            const value = await validateCompanyPatient(ohcCompanyPatientSchema, req.body, res);
+            const value = await validateCompanyPatient(ohcCompanyPatientSchema, req.body, req, res);
             if (!value) return;
             const socketToken = signOhcCallToken(value.patient_id);
             return CommonHelper.sendSuccessUnencrypt(res, true, STATUS_CODE.HTTP_200_OK, messages.dataFetched, { socket_token: socketToken, expires_in: OHC_CALL_TOKEN_TTL_SECONDS });
@@ -247,7 +279,7 @@ class OhcSyncController {
     // the returned fileUrl is then sent as a messageType 2 chat message on the socket
     static async chatUpload(req, res) {
         try {
-            const value = await validateCompanyPatient(ohcChatUploadSchema, req.body, res);
+            const value = await validateCompanyPatient(ohcChatUploadSchema, req.body, req, res);
             if (!value) return;
             const fileUrl = await DataService.uploadFile(value.file, 'chat', 'patient');
             return CommonHelper.sendSuccessUnencrypt(res, true, STATUS_CODE.HTTP_200_OK, messages.fileUploaded, { fileUrl });
@@ -263,7 +295,7 @@ class OhcSyncController {
     // doctor who accepted the patient's call (what the socket event acceptedCallRecordFront carries), null while waiting
     static async callStatus(req, res) {
         try {
-            const value = await validateCompanyPatient(ohcCompanyPatientSchema, req.query, res);
+            const value = await validateCompanyPatient(ohcCompanyPatientSchema, req.query, req, res);
             if (!value) return;
             const callDetails = await ChatService.getCallDetailsForPatientAccept(value.patient_id);
             return CommonHelper.sendSuccessUnencrypt(res, true, STATUS_CODE.HTTP_200_OK, messages.dataFetched, { callDetails: callDetails || null });
@@ -276,7 +308,7 @@ class OhcSyncController {
     // socket incomingCallTalkToDoctor for an ohc patient: rings the doctors available for the patient
     static async incomingCallTalkToDoctor(req, res) {
         try {
-            const value = await validateCompanyPatient(ohcCallTalkToDoctorSchema, req.body, res);
+            const value = await validateCompanyPatient(ohcCallTalkToDoctorSchema, req.body, req, res);
             if (!value) return;
             const { patient_id, call_id } = value;
             const doctorsNotified = await CallEvents.incomingCallTalkToDoctor(CallEvents.getIO(), patient_id, call_id);
@@ -293,7 +325,7 @@ class OhcSyncController {
     // socket declinefromPatient for an ohc patient: closes the patient's waiting room rows and tells the doctors
     static async declinefromPatient(req, res) {
         try {
-            const value = await validateCompanyPatient(ohcDeclineFromPatientSchema, req.body, res);
+            const value = await validateCompanyPatient(ohcDeclineFromPatientSchema, req.body, req, res);
             if (!value) return;
             const { patient_id, doctor_id, connect_doc_id } = value;
             const data = await CallEvents.declinefromPatient(CallEvents.getIO(), patient_id, doctor_id, connect_doc_id);

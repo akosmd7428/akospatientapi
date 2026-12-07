@@ -73,8 +73,8 @@ const isTokenBlacklisted = async (token) => {
 };
 
 // only lets the request through when the token belongs to one of the allowed roles
-// 401: no token, or the token is malformed / expired / forged / from the wrong issuer
-// 403: a valid token, but for a role this route does not allow
+// 401: no token, or the token is malformed / expired / forged / from the wrong issuer / from another portal
+// 403: a valid token from this portal, but for a role this route does not allow
 const authorize = (...allowedRoles) => async (req, res, next) => {
     const token = getBearerToken(req);
     if (!token) {
@@ -83,6 +83,13 @@ const authorize = (...allowedRoles) => async (req, res, next) => {
 
     const decoded = verifyAnyLoginToken(token);
     if (!decoded) {
+        return unauthorized(res, messages.tokenInvalid);
+    }
+
+    // a token issued by another portal (e.g. doctor portal) is only accepted when the route
+    // explicitly lists that role; otherwise it is rejected as 401 at the authentication layer
+    // rather than leaking through to authorization as 403
+    if (allowedRoles.length && !allowedRoles.includes(decoded.role) && decoded.iss !== JWT_ISSUER) {
         return unauthorized(res, messages.tokenInvalid);
     }
 
