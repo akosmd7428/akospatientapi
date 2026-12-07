@@ -14,41 +14,34 @@ const safeEqual = (a, b) => {
     return crypto.timingSafeEqual(ba, bb);
 };
 
+const unauthorized = (res) =>
+    CommonHelper.sendErrorUnencrypt(res, STATUS_CODE.HTTP_401_UNAUTHORIZED, 'Invalid or missing sync API key');
+
 const syncApiKeyAuth = async (req, res, next) => {
     const provided = req.header(HEADER_NAME);
     if (!provided) {
-        return CommonHelper.sendErrorUnencrypt(
-            res,
-            STATUS_CODE.HTTP_401_UNAUTHORIZED,
-            'Invalid or missing sync API key'
-        );
+        return unauthorized(res);
     }
 
-    // DB lookup: the key hash is matched against the syncApiKey table
-    // (managed from the Laravel admin employer page)
+    // Step 1: authenticate — key must match SYNC_API_KEY env
+    const expected = process.env.SYNC_API_KEY;
+    if (!expected || !safeEqual(provided, expected)) {
+        return unauthorized(res);
+    }
+
+    // Step 2: company authorization — look up the key hash in syncApiKey table;
+    // ohc-sync routes require this (controller checks syncAllowedCompanyIds),
+    // auth/migration routes pass through without it
     try {
         const keyRow = await SyncApiKey.findOne({ where: { keyHash: hashKey(provided), isActive: true } });
         if (keyRow) {
             req.syncAllowedCompanyIds = keyRow.companyIds;
-            return next();
         }
     } catch (_err) {
-        // db lookup failed, fall through to env key check
+        // db lookup failed — syncAllowedCompanyIds stays undefined
     }
 
-    // env fallback: the deployment-wide SYNC_API_KEY still works,
-    // all companies are allowed (company-level validation via isCompanyPatient in controller)
-    const expected = process.env.SYNC_API_KEY;
-    if (expected && safeEqual(provided, expected)) {
-        req.syncAllowedCompanyIds = true;
-        return next();
-    }
-
-    return CommonHelper.sendErrorUnencrypt(
-        res,
-        STATUS_CODE.HTTP_401_UNAUTHORIZED,
-        'Invalid or missing sync API key'
-    );
+    next();
 };
 
 module.exports = syncApiKeyAuth;
