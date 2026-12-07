@@ -45,6 +45,11 @@ WorksmanCompanyList.init({
         type: DataTypes.BOOLEAN,
         defaultValue: false
     },
+    isOhcEnabled: {
+        type: DataTypes.BOOLEAN,
+        allowNull: false,
+        defaultValue: false
+    },
 
 }, {
     sequelize: sequelizeDB1,

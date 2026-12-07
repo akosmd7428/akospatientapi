@@ -18,33 +18,36 @@ const AppointmentController = require('./appointmentController');
 const AppointmentService = require('../services/appointmentService');
 const ConnectAccessService = require('../services/connectAccessService');
 const ChatService = require('../services/chatService');
+const WorksmanCompanyList = require('../models/worksmanCompanyList');
 
-const isSyncCompanyAllowed = (req, companyId) => {
-    const allowed = req.syncAllowedCompanyIds;
-    if (!allowed) return false;
-    if (allowed === true) return true;
-    return allowed.includes(Number(companyId));
+const isOhcCompany = async (companyId) => {
+    const company = await WorksmanCompanyList.findOne({
+        where: { id: Number(companyId), isOhcEnabled: true },
+        attributes: ['id'],
+    });
+    return !!company;
 };
 
-const syncCompanyDenied = (res) =>
-    CommonHelper.sendErrorUnencrypt(res, STATUS_CODE.HTTP_403_FORBIDDEN, 'API key is not authorized for this company');
-
-const isSyncPatientAllowed = async (req, patientId) => {
-    const allowed = req.syncAllowedCompanyIds;
-    if (!allowed) return false;
-    if (allowed === true) return true;
-    for (const companyId of allowed) {
-        if (await PatientService.isCompanyPatient(companyId, patientId)) return true;
+const isOhcPatient = async (patientId) => {
+    const companies = await WorksmanCompanyList.findAll({
+        where: { isOhcEnabled: true },
+        attributes: ['id'],
+    });
+    for (const company of companies) {
+        if (await PatientService.isCompanyPatient(company.id, patientId)) return true;
     }
     return false;
 };
 
-// validate { company_id, patient_id, ... } and check the patient belongs to that company;
+const syncCompanyDenied = (res) =>
+    CommonHelper.sendErrorUnencrypt(res, STATUS_CODE.HTTP_403_FORBIDDEN, 'Company is not enabled for OHC access');
+
+// validate { company_id, patient_id, ... } and check the company is OHC-enabled and the patient belongs to it;
 // sends the 400 / 403 / 404 and returns null when it does not
 const validateCompanyPatient = async (schema, input, req, res) => {
     const value = validateInput(schema, input, res);
     if (!value) return null;
-    if (!isSyncCompanyAllowed(req, value.company_id)) {
+    if (!await isOhcCompany(value.company_id)) {
         syncCompanyDenied(res);
         return null;
     }
@@ -81,7 +84,7 @@ class OhcSyncController {
                 return res.status(STATUS_CODE.HTTP_400_BAD_REQUEST).json({ success: false, errors: error.details.map(detail => detail.message) });
             }
             const { companyId, search } = value;
-            if (!isSyncCompanyAllowed(req, companyId)) return syncCompanyDenied(res);
+            if (!await isOhcCompany(companyId)) return syncCompanyDenied(res);
             const patients = await PatientService.getCompanyPatients(companyId, search);
 
             return CommonHelper.sendSuccessUnencrypt(res, true, STATUS_CODE.HTTP_200_OK, messages.companyPatientsFetched, { patients });
@@ -96,7 +99,7 @@ class OhcSyncController {
         try {
             const value = validateInput(ohcCreatePatientSchema, req.body, res);
             if (!value) return;
-            if (!isSyncCompanyAllowed(req, value.company_id)) return syncCompanyDenied(res);
+            if (!await isOhcCompany(value.company_id)) return syncCompanyDenied(res);
             const result = await PatientService.createOhcPatient({
                 company_id: value.company_id,
                 email: value.email_id,
@@ -136,7 +139,7 @@ class OhcSyncController {
         try {
             const value = validateInput(vitalPatientSchema, req.query, res);
             if (!value) return;
-            if (!await isSyncPatientAllowed(req, value.patient_id)) return syncCompanyDenied(res);
+            if (!await isOhcPatient(value.patient_id)) return syncCompanyDenied(res);
             const monitoryDetails = await VitalMonitoringService.getDeviceMonitoring(value.patient_id);
             return CommonHelper.sendSuccessUnencrypt(res, true, STATUS_CODE.HTTP_200_OK, messages.vitalDeviceFetched, { monitoryDetails });
         } catch (error) {
@@ -150,7 +153,7 @@ class OhcSyncController {
         try {
             const value = validateInput(postVitalMonitoringSchema, req.body, res);
             if (!value) return;
-            if (!await isSyncPatientAllowed(req, value.patient_id)) return syncCompanyDenied(res);
+            if (!await isOhcPatient(value.patient_id)) return syncCompanyDenied(res);
             const { patient_id, deviceDetails } = value;
             // only the reading columns are taken from the request
             const flattenedFields = deviceDetails.flatMap(device =>
@@ -177,7 +180,7 @@ class OhcSyncController {
         try {
             const value = validateInput(vitalDetailMonitoringSchema, req.query, res);
             if (!value) return;
-            if (!await isSyncPatientAllowed(req, value.patient_id)) return syncCompanyDenied(res);
+            if (!await isOhcPatient(value.patient_id)) return syncCompanyDenied(res);
             const { patient_id, device_id, from_date = '', to_date = '' } = value;
             const monitoringData = await VitalMonitoringService.getVitalMonitoringDetails(patient_id, device_id, from_date, to_date);
             return CommonHelper.sendSuccessUnencrypt(res, true, STATUS_CODE.HTTP_200_OK, messages.vitalDeviceFetched, { monitoringData });
@@ -192,7 +195,7 @@ class OhcSyncController {
         try {
             const value = validateInput(vitalPatientDeviceSchema, req.query, res);
             if (!value) return;
-            if (!await isSyncPatientAllowed(req, value.patient_id)) return syncCompanyDenied(res);
+            if (!await isOhcPatient(value.patient_id)) return syncCompanyDenied(res);
             const deviceComments = await VitalMonitoringService.getDeviceComment(value.patient_id, value.device_id);
             return CommonHelper.sendSuccessUnencrypt(res, true, STATUS_CODE.HTTP_200_OK, messages.vitalDeviceFetched, { deviceComments });
         } catch (error) {
@@ -206,7 +209,7 @@ class OhcSyncController {
         try {
             const value = validateInput(postDeviceCommentSchema, req.body, res);
             if (!value) return;
-            if (!await isSyncPatientAllowed(req, value.patient_id)) return syncCompanyDenied(res);
+            if (!await isOhcPatient(value.patient_id)) return syncCompanyDenied(res);
             const { patient_id, device_id, comment, created_by, user_type } = value;
             const deviceComments = await VitalMonitoringService.postDeviceComment({ patient_id, device_id, comment, created_by, user_type, status: 1 });
             return CommonHelper.sendSuccessUnencrypt(res, true, STATUS_CODE.HTTP_200_OK, messages.vitalDeviceFetched, { deviceComments });

@@ -51,6 +51,12 @@ app.use((req, res, next) => {
   res.setHeader('Referrer-Policy', 'no-referrer');
   res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
   res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+  res.setHeader('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'");
+  if (req.path.startsWith('/api/')) {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
+  }
   next();
 });
 
@@ -154,6 +160,11 @@ app.use('/assets', express.static(path.join(__dirname, 'assets'), {
     }
   },
 }));
+
+// unmatched routes return JSON instead of Express's default HTML 404
+app.use('/api', (req, res) => {
+  res.status(404).json({ success: false, message: 'Route not found' });
+});
 
 // Error handling middleware (always at the end), logs the error and returns a generic response
 app.use(errorHandler);
