@@ -179,7 +179,8 @@ class AuthController {
       throw new Error(AuthService.INVALID_LOGIN);
     } catch (error) {
       if (error.message === AuthService.INVALID_LOGIN) {
-        return CommonHelper.sendError(res, STATUS_CODE.HTTP_400_BAD_REQUEST, AuthService.INVALID_LOGIN);
+        res.set('WWW-Authenticate', 'Bearer');
+        return CommonHelper.sendError(res, STATUS_CODE.HTTP_401_UNAUTHORIZED, AuthService.INVALID_LOGIN);
       }
       AuthController.logAuthError(error, req);
       return CommonHelper.sendError(res, STATUS_CODE.HTTP_500_INTERNAL_SERVER_ERROR, messages.serverError);

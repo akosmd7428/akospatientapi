@@ -125,7 +125,6 @@ class OhcSyncController {
     // active vital monitoring devices with their input fields, same data as /vital-monitoring/get-device
     static async getDevice(req, res) {
         try {
-            if (!req.syncAllowedCompanyIds) return syncCompanyDenied(res);
             const deviceDetails = await VitalMonitoringService.getDeviceDetails();
             return CommonHelper.sendSuccessUnencrypt(res, true, STATUS_CODE.HTTP_200_OK, messages.vitalDeviceFetched, { deviceDetails });
         } catch (error) {

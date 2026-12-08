@@ -1,6 +1,7 @@
 require('dotenv').config();
 const express = require('express');
 const path = require('path');
+const crypto = require('crypto');
 const http = require('http'); // For creating an HTTP server
 const { sequelizeDB1 } = require('./config/sequelize');
 const authRoutes = require('./routes/authRoutes');
@@ -44,6 +45,13 @@ const httpServer = http.createServer(app);
 // the api runs behind nginx, trust its X-Forwarded-For so rate limits are per client and not per proxy
 app.set('trust proxy', process.env.TRUST_PROXY !== undefined ? Number(process.env.TRUST_PROXY) : 1);
 app.disable('x-powered-by');
+
+app.use((req, res, next) => {
+  const id = req.header('X-Request-Id') || crypto.randomUUID();
+  res.setHeader('X-Request-Id', id);
+  req.requestId = id;
+  next();
+});
 
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');

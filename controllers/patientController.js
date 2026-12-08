@@ -29,9 +29,9 @@ class PatientController {
     }
 
     static async createOrUpdateProfile(req, res, next) {
-        const { fullname, email, phone, dateofbirth, gender, city, state, zip_code, dependents } = req.body;
-        const { first_name, last_name } = getFirstAndLastName(fullname);   
-        // try {
+        try {
+            const { fullname, email, phone, dateofbirth, gender, city, state, zip_code, dependents } = req.body;
+            const { first_name, last_name } = getFirstAndLastName(fullname);
             let patient;
             let errorPatient = 0;
             // the profile images already saved for this patient and its dependents stay valid even when not on our upload host
@@ -45,7 +45,8 @@ class PatientController {
                 where: { patientId: { [Sequelize.Op.in]: familyIds } },
                 raw: true
             })).map(row => row.profile_image).filter(Boolean);
-            const { error } = createOrUpdatePatientSchema.validate(req.body, { context: { storedImages } });
+            const { error, value: validatedBody } = createOrUpdatePatientSchema.validate(req.body, { stripUnknown: true, context: { storedImages } });
+            if (!error) req.body = validatedBody;
             if (error) return CommonHelper.sendError(res, STATUS_CODE.HTTP_400_BAD_REQUEST, error.details[0].message);
 
             patient = await Patient.findByPk(req.selectedPatientId);
@@ -188,10 +189,9 @@ class PatientController {
                 return CommonHelper.sendSuccess(res, true, STATUS_CODE.HTTP_200_OK, messages.profileUpdatedButAgeError);
             }
             return CommonHelper.sendSuccess(res, true, STATUS_CODE.HTTP_200_OK, messages.profileUpdated);
-        // } catch (error) {
-        //     CommonHelper.sendError(res, STATUS_CODE.HTTP_500_INTERNAL_SERVER_ERROR, messages.serverError, error.message);
-        //     // next(error);
-        // }
+        } catch (error) {
+            CommonHelper.sendError(res, STATUS_CODE.HTTP_500_INTERNAL_SERVER_ERROR, messages.serverError);
+        }
     }
 
 
@@ -405,6 +405,11 @@ class PatientController {
 
     static async updateProfile(req, res) {
         try {
+            const ALLOWED_FIELDS = ['medications', 'medical_allergies', 'health_problems', 'symptoms'];
+            if (!ALLOWED_FIELDS.some(f => req.body[f] !== undefined)) {
+                return CommonHelper.sendError(res, STATUS_CODE.HTTP_400_BAD_REQUEST, 'At least one field is required');
+            }
+
             // a patient can only update itself, a care navigator only patients of its companies
             let patientId = req.selectedPatientId;
             if (req.user.role === 'careNavigator') {

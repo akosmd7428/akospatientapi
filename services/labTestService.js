@@ -457,76 +457,40 @@ ORDER BY
     }
 
     static async addToCart({ patientId, type, mode, referenceId,companyId,labId,labType,code }) {
-        // Checking cart exists or not
-        const cartDetail = await Cart.findOne( { where: { patientId } } );
-        if(cartDetail) { // Cart Exists
-            const cartCount = await CartDetails.findOne({
-                where: { cartId: cartDetail.id, patientId:patientId, type:type, referenceId:referenceId }
-            });
-            if(!cartCount){
-                return await CartDetails.create({
-                    cartId: cartDetail.id, 
-                    patientId,
-                    type,
-                    mode,
-                    referenceId,
-                    companyId,
-                    labId,
-                    labType,
-                    code
-                });
-            }else{
-                throw httpError(400, "This item already added into cart");
-            }
-        }else{ //Cart not exists
-            console.log("cart mode",mode);
-            if(mode === 2){            
-                const cartDetail = await Cart.create( { patientId} );
-                if(cartDetail){
-                    const cartCount = await CartDetails.findOne({
-                        where: { cartId: cartDetail.id, patientId:patientId, type:type, referenceId:referenceId }
-                    });
-                    if(!cartCount){
-                        return await CartDetails.create({
-                            cartId: cartDetail.id, 
-                            patientId,
-                            type,
-                            mode,
-                            referenceId,
-                            companyId,
-                            labId,
-                            labType,
-                            code
-                        });
-                    }else{
-                        throw httpError(400, "This item already added into cart");
-                    }
-                }
-            }else{
-                const cartDetail = await Cart.create( { patientId,labId,labType,code} );
-                if(cartDetail){
-                    const cartCount = await CartDetails.findOne({
-                        where: { cartId: cartDetail.id, patientId:patientId, type:type, referenceId:referenceId }
-                    });
-                    if(!cartCount){
-                        return await CartDetails.create({
-                            cartId: cartDetail.id, 
-                            patientId,
-                            type,
-                            mode,
-                            referenceId,
-                            companyId,
-                            labId,
-                            labType,
-                            code
-                        });
-                    }else{
-                        throw httpError(400, "This item already added into cart");
-                    }
-                }
-            }
-        }   
-        throw new Error("Error while adding item into cart");
+        // validate that pricing exists for this item before adding, so it won't be invisible in the cart
+        const hasPrice = await sequelizeDB1.query(
+            `SELECT 1 FROM connectedLabs WHERE referenceId = :referenceId AND type = :type AND companyId = :companyId AND isActive = 1 AND price IS NOT NULL LIMIT 1`,
+            { replacements: { referenceId, type, companyId }, type: QueryTypes.SELECT }
+        );
+        if (!hasPrice.length) {
+            throw httpError(400, "This item is not available for ordering at this time");
+        }
+
+        let cartDetail = await Cart.findOne({ where: { patientId, isActive: true } });
+        if (!cartDetail) {
+            cartDetail = mode === 2
+                ? await Cart.create({ patientId })
+                : await Cart.create({ patientId, labId, labType, code });
+        }
+
+        const existing = await CartDetails.findOne({
+            where: { cartId: cartDetail.id, patientId, type, referenceId, isDeleted: false }
+        });
+        if (existing) {
+            throw httpError(400, "This item already added into cart");
+        }
+
+        return await CartDetails.create({
+            cartId: cartDetail.id,
+            patientId,
+            type,
+            mode,
+            referenceId,
+            companyId,
+            labId,
+            labType,
+            code
+        });
     }
 
     static async getAllActiveCities() {

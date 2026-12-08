@@ -25,6 +25,9 @@ class AssessmentController {
       // console.log(chatList,'chatList===');
       
       const { type } = req.query;
+      if (!type) {
+        return CommonHelper.sendError(res, STATUS_CODE.HTTP_400_BAD_REQUEST, 'type is required');
+      }
       const assessments = await AssessmentService.getAssessments(type);
       return CommonHelper.sendSuccess(res, true, STATUS_CODE.HTTP_200_OK, messages.assessmentsFetched, { assessments });
     } catch (error) {

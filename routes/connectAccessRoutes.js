@@ -5,8 +5,9 @@ const { connectVerifyCodeValidation } = require('../validation/connectAccessVali
 const validateSchema = require('../middleware/validateSchema');
 const jwtAuth = require('../middleware/jwtAuth');
 const validateDataEncryption = require('../middleware/validateDataEncryption');
+// validateDataEncryption(), validateDataEncryption(),
 
-router.post('/generate-code', jwtAuth, validateDataEncryption(), ConnectAccessController.generateCode);
-router.post('/verify-code', jwtAuth, validateDataEncryption(), validateSchema(connectVerifyCodeValidation), ConnectAccessController.verifyCode);
+router.post('/generate-code', jwtAuth, ConnectAccessController.generateCode);
+router.post('/verify-code', jwtAuth,  validateSchema(connectVerifyCodeValidation), ConnectAccessController.verifyCode);
 
 module.exports = router;

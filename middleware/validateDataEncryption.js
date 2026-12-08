@@ -21,8 +21,10 @@ const validateDataEncryption = () => {
       }
       if (req.body && Object.keys(req.body).length != 0) {
         req.body = decryptPayload(req.body);
+      } else if (['POST', 'PUT', 'PATCH'].includes(req.method)) {
+        return CommonHelper.sendError(res, STATUS_CODE.HTTP_400_BAD_REQUEST, 'Request body is required');
       }
-      if (Object.keys(req.query).length != 0) {
+      if (Object.keys(req.query).length != 0 && req.query.encryptedData != null) {
         req.query = decryptPayload(req.query);
       }
     } catch (error) {

@@ -240,9 +240,8 @@ class labTestController {
     }
 
     static async updateLabOrder(req, res) {
-
-        const { orderId, totalPrice, bookingDate, bookingTime, bookingAddress, slotId, availableSlotId } = req.body;
         try {
+            const { orderId, totalPrice, bookingDate, bookingTime, bookingAddress, slotId, availableSlotId } = req.body;
             // only the logged-in patient's own order; 404 (not 403) so other patients' order ids are not revealed
             const order = await LabOrder.findOne({
                 where: { id: orderId, patientId: req.selectedPatientId, isDeleted: false },
@@ -270,9 +269,8 @@ class labTestController {
     }
 
     static async updateLabId(req, res) {
-
-        const { cartId, labId, labBranchId, labCityName, subCityId } = req.body;
         try {
+            const { cartId, labId, labBranchId, labCityName, subCityId } = req.body;
             const updateData = {
                 "labId": labId,
                 "labBranchId": labBranchId,
@@ -291,9 +289,12 @@ class labTestController {
     }    
 
     static async getLabOrders(req, res) {
-        const patientId = req.selectedPatientId; // always the logged-in user, never a patientId sent by the app
-    
+        const patientId = req.selectedPatientId;
+
         try {
+            if (req.params.patientId && Number(req.params.patientId) !== patientId) {
+                return CommonHelper.sendError(res, STATUS_CODE.HTTP_403_FORBIDDEN, messages.accessForbidden);
+            }
             const data = await LabTestService.getLabOrdersByPatient(patientId);
             return CommonHelper.sendSuccess(res, true, STATUS_CODE.HTTP_200_OK, messages.labTestsFetched, { data });
         } catch (error) {
@@ -621,7 +622,10 @@ class labTestController {
 
     static async updateAddress(req, res){
         try {
-            const { id, address, pincode, state, city } = req.body;        
+            const { id, address, pincode, state, city } = req.body;
+            if (!address || !pincode || !state || !city) {
+                return CommonHelper.sendError(res, STATUS_CODE.HTTP_400_BAD_REQUEST, 'address, pincode, state and city are required');
+            }
             await LabTestService.updateAddress(id, address, pincode, state, city, req.selectedPatientId);
             return CommonHelper.sendSuccess(res, true, STATUS_CODE.HTTP_200_OK, "Updated Data successfully");
         } catch (error) {

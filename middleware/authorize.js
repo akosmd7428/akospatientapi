@@ -86,11 +86,14 @@ const authorize = (...allowedRoles) => async (req, res, next) => {
         return unauthorized(res, messages.tokenInvalid);
     }
 
-    // a token issued by another portal (e.g. doctor portal) is only accepted when the route
-    // explicitly lists that role; otherwise it is rejected as 401 at the authentication layer
-    // rather than leaking through to authorization as 403
-    if (allowedRoles.length && !allowedRoles.includes(decoded.role) && decoded.iss !== JWT_ISSUER) {
-        return unauthorized(res, messages.tokenInvalid);
+    // a token whose role belongs to another portal (e.g. doctor) is rejected at authentication (401)
+    // rather than leaking through to authorization (403); uses the ROLE_ISSUER config, not the
+    // token's own iss claim, so a misconfigured issuer string cannot bypass the check
+    if (allowedRoles.length && !allowedRoles.includes(decoded.role)) {
+        const rolePortal = ROLE_ISSUER[decoded.role];
+        if (rolePortal && rolePortal !== JWT_ISSUER) {
+            return unauthorized(res, messages.tokenInvalid);
+        }
     }
 
     try {
