@@ -53,6 +53,18 @@ const ABDM_HIP_ID = process.env.ABDM_HIP_ID;
 // HPR (Health Professional Registry) - M4 HP-ID creation
 const ABDM_HPR_URL = process.env.ABDM_HPR_URL;
 
+// mchemist SSO integration
+const APP_MCHEMIST_SSO_URL = process.env.APP_MCHEMIST_SSO_URL;
+const APP_MCHEMIST_CLIENT_ID = process.env.APP_MCHEMIST_CLIENT_ID;
+const APP_MCHEMIST_SECRET_KEY = process.env.APP_MCHEMIST_SECRET_KEY;
+const APP_MCHEMIST_REDIRECT = process.env.APP_MCHEMIST_REDIRECT;
+const APP_MCHEMIST_X_PARTNER_SECRET = process.env.APP_MCHEMIST_X_PARTNER_SECRET;
+
+// Apple App Attest (iOS device attestation), off by default
+const APP_ATTEST_APP_ID = process.env.APP_ATTEST_APP_ID || '';
+const APP_ATTEST_ENVIRONMENT = process.env.APP_ATTEST_ENVIRONMENT || 'production';
+const APP_ATTEST_ENABLED = process.env.APP_ATTEST_ENABLED || 'false';
+
 // encryption keys and tokens, never hard-code these in the code
 const DATA_ENCRYPTION_KEY = process.env.DATA_ENCRYPTION_KEY;
 const DATA_ENCRYPTION_IV = process.env.DATA_ENCRYPTION_IV;
@@ -127,5 +139,13 @@ module.exports = {
     ABDM_BRIDGE_ID,
     ABDM_HFR_ID,
     ABDM_HIP_ID,
-    ABDM_HPR_URL
+    ABDM_HPR_URL,
+    APP_MCHEMIST_SSO_URL,
+    APP_MCHEMIST_CLIENT_ID,
+    APP_MCHEMIST_SECRET_KEY,
+    APP_MCHEMIST_REDIRECT,
+    APP_MCHEMIST_X_PARTNER_SECRET,
+    APP_ATTEST_APP_ID,
+    APP_ATTEST_ENVIRONMENT,
+    APP_ATTEST_ENABLED
 };

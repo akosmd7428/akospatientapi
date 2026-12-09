@@ -6,7 +6,8 @@ const CommonHelper = require('../helpers/commonHelper');
 const { messages } = require('../config/language');
 const { STATUS_CODE } = require('../config/constant');
 const { getFirstAndLastName } = require('../config/utils');
-const { JWT_SECRET, PATIENT_FRONTEND_URL, PRESCRIPTION_LINK_SECRET } = require('../config/secret');
+const { JWT_SECRET, PATIENT_FRONTEND_URL, PRESCRIPTION_LINK_SECRET, APP_MCHEMIST_SSO_URL, APP_MCHEMIST_CLIENT_ID, APP_MCHEMIST_SECRET_KEY, APP_MCHEMIST_REDIRECT, APP_MCHEMIST_X_PARTNER_SECRET } = require('../config/secret');
+const axios = require('axios');
 const AppointmentService = require('../services/appointmentService');
 const Doctor = require('../models/doctorModel');
 const { generatePrescription }  = require('../helpers/generatePrescription');
@@ -476,7 +477,58 @@ class PatientController {
           return CommonHelper.sendError(res, STATUS_CODE.HTTP_500_INTERNAL_SERVER_ERROR, messages.serverError, error.message);
         }
     }
-    
+
+
+    static async mchemistSso(req, res) {
+        try {
+            if (!APP_MCHEMIST_SSO_URL || !APP_MCHEMIST_CLIENT_ID || !APP_MCHEMIST_SECRET_KEY) {
+                return CommonHelper.sendErrorUnencrypt(res, STATUS_CODE.HTTP_500_INTERNAL_SERVER_ERROR, 'MChemist SSO is not configured');
+            }
+
+            const patient = await Patient.findByPk(req.selectedPatientId, {
+                attributes: ['first_name', 'last_name', 'email', 'phone', 'state', 'city'],
+            });
+            if (!patient) {
+                return CommonHelper.sendError(res, STATUS_CODE.HTTP_404_NOT_FOUND, messages.userNotFound);
+            }
+
+            const fullname = [patient.first_name, patient.last_name].filter(Boolean).join(' ');
+            const payload = {
+                email: patient.email,
+                fullname,
+                mobile: patient.phone,
+                state: patient.state,
+                city: patient.city,
+            };
+
+            const { member_id, planValue } = req.body;
+            if (member_id) payload.member_id = member_id;
+            if (planValue) payload.planValue = planValue;
+
+            const headers = {
+                clientid: APP_MCHEMIST_CLIENT_ID,
+                secretkey: APP_MCHEMIST_SECRET_KEY,
+            };
+            if (planValue && APP_MCHEMIST_X_PARTNER_SECRET) {
+                headers['X-Partner-Secret'] = APP_MCHEMIST_X_PARTNER_SECRET;
+            }
+
+            const { data } = await axios.post(APP_MCHEMIST_SSO_URL, payload, { timeout: 15000, headers });
+
+            const ssoData = data?.data || data;
+            return CommonHelper.sendSuccessUnencrypt(res, true, STATUS_CODE.HTTP_200_OK, 'Success', {
+                id: ssoData.id,
+                sso_ticket: ssoData.sso_ticket || data.sso_ticket,
+                redirect_url: APP_MCHEMIST_REDIRECT,
+            });
+        } catch (error) {
+            if (error.response) {
+                return CommonHelper.sendErrorUnencrypt(res, error.response.status, error.response.data?.message || 'MChemist SSO failed');
+            }
+            return CommonHelper.sendError(res, STATUS_CODE.HTTP_500_INTERNAL_SERVER_ERROR, messages.serverError);
+        }
+    }
+
 }
 
 module.exports = PatientController;

@@ -22,5 +22,6 @@ router.post('/updateProfile', authorize(ROLES.PATIENT, ROLES.CARE_NAVIGATOR), va
 router.get('/patientSignIn', jwtAuth, validateDataEncryption(), PatientController.patientSignIn);
 router.get('/family-members', jwtAuth, validateDataEncryption(), PatientController.getFamilyMembers);
 router.post('/notes', jwtAuth, validateDataEncryption(), PatientController.updateNotes);
+router.post('/mchemist-sso', jwtAuth, validateDataEncryption(), PatientController.mchemistSso);
 
 module.exports = router;

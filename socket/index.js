@@ -31,13 +31,15 @@ const CHAT_ROLES = [ROLES.PATIENT, ROLES.DOCTOR, ROLES.CARE_NAVIGATOR];
 // same origins as the express cors config in index.js
 // localhost origins are only allowed outside production
 const DEFAULT_CORS_ORIGINS = process.env.NODE_ENV === 'production'
-  ? 'https://carenavigator.akosmd.in,https://360.akosmd.in,https://360-staging.akosmd.in,https://carenavigator-staging.akosmd.in,https://connect-portal-staging.akosmd.in,https://connect-portal.akosmd.in'
-  : 'https://carenavigator.akosmd.in,https://360.akosmd.in,https://360-staging.akosmd.in,https://carenavigator-staging.akosmd.in,https://connect-portal-staging.akosmd.in,https://connect-portal.akosmd.in,http://localhost:3000,http://localhost:3001,http://localhost:3002,http://localhost:3003,http://localhost:3004,http://localhost:3005';
+  ? 'https://carenavigator.akosmd.in,https://360.akosmd.in,https://360-staging.akosmd.in,https://carenavigator-staging.akosmd.in,https://connect-portal-staging.akosmd.in,https://connect-portal.akosmd.in,https://patientportalapi-staging.akosmd.in,https://patientportalapi-staging.akosmd.in:443'
+  : 'https://carenavigator.akosmd.in,https://360.akosmd.in,https://360-staging.akosmd.in,https://carenavigator-staging.akosmd.in,https://connect-portal-staging.akosmd.in,https://connect-portal.akosmd.in,http://localhost:3000,http://localhost:3001,http://localhost:3002,http://localhost:3003,http://localhost:3004,http://localhost:3005,https://patientportalapi-staging.akosmd.in,https://patientportalapi-staging.akosmd.in:443';
 // the ohc portal only uses the socket (talk to doctor calls), not the express apis;
 // extra origins can be added with OHC_SOCKET_ORIGINS (comma separated)
 const OHC_SOCKET_ORIGINS = process.env.OHC_SOCKET_ORIGINS || 'https://ohc.akosmd.in';
+// mobile apps (React Native) may send an Origin header; add their origins here (comma separated)
+const MOBILE_SOCKET_ORIGINS = process.env.MOBILE_SOCKET_ORIGINS || '';
 // a browser origin never ends with "/", a trailing "/" in the list is removed so the origin still matches
-const CORS_ORIGINS = [process.env.CORS_ORIGINS || DEFAULT_CORS_ORIGINS, OHC_SOCKET_ORIGINS].join(',').split(',').map(origin => origin.trim().replace(/\/+$/, '')).filter(Boolean);
+const CORS_ORIGINS = [process.env.CORS_ORIGINS || DEFAULT_CORS_ORIGINS, OHC_SOCKET_ORIGINS, MOBILE_SOCKET_ORIGINS].join(',').split(',').map(origin => origin.trim().replace(/\/+$/, '')).filter(Boolean);
 
 const DENIED = { success: false, error: 'Access denied' };
 const INVALID = { success: false, error: 'Invalid request' };
@@ -111,6 +113,7 @@ const io = socket(httpServer, {
   // cors only covers polling, websocket upgrades from other browser origins are refused here
   allowRequest: (req, callback) => {
     const origin = req.headers.origin;
+  
     const allowed = !origin || CORS_ORIGINS.includes(origin);
     // a refused websocket upgrade reaches the browser only as "Unexpected response code: 400", add the origin to CORS_ORIGINS
     if (!allowed) console.warn('socket origin not allowed:', origin);

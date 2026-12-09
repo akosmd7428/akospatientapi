@@ -145,6 +145,17 @@ const messages = {
     familyMembersFetched: "Family members fetched successfully.",
     invaliddomain: "Domain is in-valid.",
     logoutSuccess: "User logged out successfully.",
+    attestChallengeCreated: "Attestation challenge created.",
+    attestRegistered: "Device attestation registered successfully.",
+    attestAlreadyRegistered: "This device key is already registered.",
+    attestVerificationFailed: "Attestation verification failed.",
+    attestAssertionRequired: "Device assertion is required for this request.",
+    attestAssertionInvalid: "Device assertion verification failed.",
+    attestDeviceNotFound: "Attested device not found.",
+    attestDeviceRevoked: "Device attestation has been revoked.",
+    attestDevicesFetched: "Attested devices fetched successfully.",
+    attestDeviceRemoved: "Device attestation revoked successfully.",
+    attestFeatureDisabled: "Attestation feature is not enabled.",
 };
 
 module.exports = { messages };
