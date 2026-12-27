@@ -1,3 +1,4 @@
+const { Op } = require('sequelize');
 const PatientService = require('../services/patientService');
 const VitalMonitoringService = require('../services/vitalMonitoringService');
 const CommonHelper = require('../helpers/commonHelper');
@@ -12,13 +13,20 @@ const {
     ohcDeclineFromPatientSchema,
     ohcCompanyPatientSchema,
     ohcChatUploadSchema,
+    ohcSyncOpdSchema,
+    ohcGetOpdSyncSchema,
 } = require('../validation/patientValidation');
 const DataService = require('../services/dataService');
 const AppointmentController = require('./appointmentController');
 const AppointmentService = require('../services/appointmentService');
 const ConnectAccessService = require('../services/connectAccessService');
 const ChatService = require('../services/chatService');
+const { emailHelperSMTP } = require('../helpers/emailHelperSMTP');
+const EmailTemplates = require('../helpers/emailTemplates');
+const { PATIENT_FRONTEND_URL } = require('../config/secret');
 const WorksmanCompanyList = require('../models/worksmanCompanyList');
+const OhcOpdSync = require('../models/ohcOpdSync');
+const Patient = require('../models/patientModel');
 
 const isOhcCompany = async (companyId) => {
     const company = await WorksmanCompanyList.findOne({
@@ -94,12 +102,26 @@ class OhcSyncController {
         }
     }
 
-    // create a patient of a company, 409 with the existing patient id when the email is already registered
+    // create or update a patient of a company: if the email already exists, update the patient's info; otherwise create a new patient
     static async createPatient(req, res) {
         try {
             const value = validateInput(ohcCreatePatientSchema, req.body, res);
             if (!value) return;
             if (!await isOhcCompany(value.company_id)) return syncCompanyDenied(res);
+
+            const existing = await Patient.findOne({ where: { email: value.email_id }, attributes: ['id'] });
+            if (existing) {
+                const result = await PatientService.updateOhcPatient(existing.id, {
+                    company_id: value.company_id,
+                    phone: value.phone || null,
+                    date_of_birth: value.date_of_birth,
+                    gender: value.gender,
+                    first_name: value.first_name,
+                    last_name: value.last_name,
+                });
+                return CommonHelper.sendSuccessUnencrypt(res, true, STATUS_CODE.HTTP_200_OK, messages.ohcPatientUpdated, { patient: result.patient });
+            }
+
             const result = await PatientService.createOhcPatient({
                 company_id: value.company_id,
                 email: value.email_id,
@@ -112,9 +134,16 @@ class OhcSyncController {
             if (result.error === 'company_not_found') {
                 return CommonHelper.sendErrorUnencrypt(res, STATUS_CODE.HTTP_404_NOT_FOUND, messages.ohcCompanyNotFound);
             }
-            if (result.error === 'email_exists') {
-                return res.status(STATUS_CODE.HTTP_409_CONFLICT).json({ success: false, message: messages.ohcPatientEmailExists, patientId: result.patientId || null });
-            }
+
+            const patientName = [value.first_name, value.last_name].filter(Boolean).join(' ');
+            const { subject, html } = EmailTemplates.welcomeOhcPatient({
+                name: patientName,
+                email: value.email_id,
+                tempPassword: result.tempPassword,
+                loginLink: PATIENT_FRONTEND_URL || null,
+            });
+            emailHelperSMTP(result.patient.id, value.email_id, subject, html).catch(err => console.error('Welcome email failed:', err));
+
             return CommonHelper.sendSuccessUnencrypt(res, true, STATUS_CODE.HTTP_201_CREATED, messages.ohcPatientCreated, { patient: result.patient });
         } catch (error) {
             console.error(error);
@@ -332,6 +361,93 @@ class OhcSyncController {
             const { patient_id, doctor_id, connect_doc_id } = value;
             const data = await CallEvents.declinefromPatient(CallEvents.getIO(), patient_id, doctor_id, connect_doc_id);
             return CommonHelper.sendSuccessUnencrypt(res, data, STATUS_CODE.HTTP_200_OK, messages.ohcCallDeclined);
+        } catch (error) {
+            console.error(error);
+            return CommonHelper.sendErrorUnencrypt(res, STATUS_CODE.HTTP_500_INTERNAL_SERVER_ERROR, messages.serverError);
+        }
+    }
+    static async getOpdSync(req, res) {
+        try {
+            const value = validateInput(ohcGetOpdSyncSchema, req.query, res);
+            if (!value) return;
+            if (!await isOhcCompany(value.company_id)) return syncCompanyDenied(res);
+
+            const where = { companyId: value.company_id, isDeleted: false };
+            if (value.patient_id) where.patientId = value.patient_id;
+            if (value.from_date || value.to_date) {
+                where.createdAt = {};
+                if (value.from_date) where.createdAt[Op.gte] = new Date(value.from_date);
+                if (value.to_date) {
+                    const toEnd = new Date(value.to_date);
+                    toEnd.setHours(23, 59, 59, 999);
+                    where.createdAt[Op.lte] = toEnd;
+                }
+            }
+
+            const offset = (value.page - 1) * value.limit;
+            const { count, rows } = await OhcOpdSync.findAndCountAll({
+                where,
+                order: [['createdAt', 'DESC']],
+                limit: value.limit,
+                offset,
+            });
+
+            return CommonHelper.sendSuccessUnencrypt(res, true, STATUS_CODE.HTTP_200_OK, 'OPD sync data fetched successfully', {
+                records: rows,
+                pagination: { total: count, page: value.page, limit: value.limit, totalPages: Math.ceil(count / value.limit) },
+            });
+        } catch (error) {
+            console.error(error);
+            return CommonHelper.sendErrorUnencrypt(res, STATUS_CODE.HTTP_500_INTERNAL_SERVER_ERROR, messages.serverError);
+        }
+    }
+
+    static async syncOpd(req, res) {
+        try {
+            const value = validateInput(ohcSyncOpdSchema, req.body, res);
+            if (!value) return;
+            if (!await isOhcCompany(value.company_id)) return syncCompanyDenied(res);
+
+            let patientId = null;
+
+            const existing = await Patient.findOne({ where: { email: value.email_id }, attributes: ['id'] });
+            if (existing) {
+                patientId = existing.id;
+            } else {
+                const result = await PatientService.createOhcPatient({
+                    company_id: value.company_id,
+                    email: value.email_id,
+                    phone: value.phone || null,
+                    date_of_birth: value.date_of_birth,
+                    gender: value.gender,
+                    first_name: value.first_name,
+                    last_name: value.last_name,
+                });
+                if (result.error === 'company_not_found') {
+                    return CommonHelper.sendErrorUnencrypt(res, STATUS_CODE.HTTP_404_NOT_FOUND, messages.ohcCompanyNotFound);
+                }
+                if (result.error === 'email_exists') {
+                    patientId = result.patientId;
+                } else {
+                    patientId = result.patient && result.patient.id;
+                }
+            }
+
+            if (!patientId) {
+                return CommonHelper.sendErrorUnencrypt(res, STATUS_CODE.HTTP_400_BAD_REQUEST, 'Unable to resolve patient');
+            }
+
+            const syncRecord = await OhcOpdSync.create({
+                patientId,
+                companyId: value.company_id,
+                opdInfo: value.opdInfo || null,
+                opdInfoDetails: value.opdInfoDetails || null,
+                doctorOpd: value.doctorOpd || null,
+                doctorOpdDetails: value.doctorOpdDetails || null,
+                consumptionRegister: value.consumptionRegister || null,
+            });
+
+            return CommonHelper.sendSuccessUnencrypt(res, true, STATUS_CODE.HTTP_201_CREATED, 'OPD data synced successfully', { syncId: syncRecord.id, patientId });
         } catch (error) {
             console.error(error);
             return CommonHelper.sendErrorUnencrypt(res, STATUS_CODE.HTTP_500_INTERNAL_SERVER_ERROR, messages.serverError);

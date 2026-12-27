@@ -1933,7 +1933,7 @@ class PatientService {
             SELECT
                 p.id,
                 TRIM(CONCAT(p.first_name, ' ', IFNULL(p.last_name, ''))) AS name,
-                p.email
+                p.email,dateofbirth,phone,gender,employee_code
             FROM
                 patient p
             ${where}
@@ -1956,6 +1956,26 @@ class PatientService {
 
     // create a patient of a company for the ohc backend, same rows as the sso login (patient + connectedCompaniesPatient login row),
     // returns { patient } or { error: 'company_not_found' | 'email_exists', patientId }
+    static async updateOhcPatient(patientId, { company_id, phone, date_of_birth, gender, first_name, last_name }) {
+        const updates = {};
+        if (phone !== undefined) updates.phone = phone;
+        if (date_of_birth !== undefined) updates.dateofbirth = date_of_birth;
+        if (gender !== undefined) updates.gender = gender;
+        if (first_name !== undefined) updates.first_name = first_name;
+        if (last_name !== undefined) updates.last_name = last_name;
+        if (company_id !== undefined) {
+            updates.companyId = company_id;
+            updates.employer_id = company_id;
+        }
+
+        if (Object.keys(updates).length > 0) {
+            await Patient.update(updates, { where: { id: patientId } });
+        }
+
+        const patient = await Patient.findOne({ where: { id: patientId }, attributes: ['id', 'uniquePatientId', 'email', 'first_name', 'last_name', 'companyId'] });
+        return { patient };
+    }
+
     static async createOhcPatient({ company_id, email, phone, date_of_birth, gender, first_name, last_name }) {
         const [company] = await sequelizeDB1.query(
             'SELECT id FROM worksman_company_list WHERE id = :company_id AND active = 1 LIMIT 1',
@@ -1970,8 +1990,8 @@ class PatientService {
             return { error: 'email_exists', patientId: existing.id };
         }
 
-        // there is no password to log in with, the patient can set one with forgot password
-        const hash_password = crypto.createHash('md5').update(crypto.randomUUID()).digest('hex');
+        const tempPassword = crypto.randomBytes(4).toString('hex');
+        const hash_password = crypto.createHash('md5').update(tempPassword).digest('hex');
         const uniquePatientId = String(crypto.randomInt(100000, 1000000));
 
         const transaction = await sequelizeDB1.transaction();
@@ -2015,7 +2035,7 @@ class PatientService {
             });
 
             await transaction.commit();
-            return { patient: { id: patientId, uniquePatientId, email, first_name, last_name, companyId: company.id } };
+            return { patient: { id: patientId, uniquePatientId, email, first_name, last_name, companyId: company.id }, tempPassword };
         } catch (error) {
             await transaction.rollback();
             // the same email created by a parallel request, patient.email is unique

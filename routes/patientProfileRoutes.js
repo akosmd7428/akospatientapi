@@ -23,5 +23,6 @@ router.get('/patientSignIn', jwtAuth, validateDataEncryption(), PatientControlle
 router.get('/family-members', jwtAuth, validateDataEncryption(), PatientController.getFamilyMembers);
 router.post('/notes', jwtAuth, validateDataEncryption(), PatientController.updateNotes);
 router.post('/mchemist-sso', jwtAuth, validateDataEncryption(), PatientController.mchemistSso);
+router.get('/ohc-opd-sync', jwtAuth, validateDataEncryption(), PatientController.getOhcOpdSync);
 
 module.exports = router;

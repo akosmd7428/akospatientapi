@@ -18,6 +18,7 @@ const { Sequelize } = require('sequelize');
 const PatientFamilyHistory = require('../models/patientFamilyHistoryModel');
 const { emailHelperSMTP } = require('../helpers/emailHelperSMTP');
 const EmailTemplates = require('../helpers/emailTemplates');
+const OhcOpdSync = require('../models/ohcOpdSync');
 class PatientController {
 
     static async getPatientProfileDetails(req, res) {
@@ -526,6 +527,19 @@ class PatientController {
                 return CommonHelper.sendErrorUnencrypt(res, error.response.status, error.response.data?.message || 'MChemist SSO failed');
             }
             return CommonHelper.sendError(res, STATUS_CODE.HTTP_500_INTERNAL_SERVER_ERROR, messages.serverError);
+        }
+    }
+
+    static async getOhcOpdSync(req, res) {
+        try {
+            const record = await OhcOpdSync.findOne({
+                where: { patientId: req.selectedPatientId, isDeleted: false },
+                order: [['createdAt', 'DESC']],
+            });
+
+            return CommonHelper.sendSuccess(res, true, STATUS_CODE.HTTP_200_OK, 'OPD sync data fetched successfully', { opdSync: record });
+        } catch (error) {
+            return CommonHelper.sendError(res, STATUS_CODE.HTTP_500_INTERNAL_SERVER_ERROR, messages.serverError, error.message);
         }
     }
 

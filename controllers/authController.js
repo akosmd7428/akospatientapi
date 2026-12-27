@@ -14,11 +14,12 @@ const { redact } = require('../helpers/redact');
 const { encryptData, decryptData } = require('../config/encryption');
 const DoctorService = require('../services/doctorService');
 const crypto = require('crypto');
-const { JWT_SECRET, PATIENT_FRONTEND_URL } = require('../config/secret');
+const { JWT_SECRET, PATIENT_FRONTEND_URL, APP_ATTEST_ENABLED } = require('../config/secret');
 const { emailHelperSMTP } = require('../helpers/emailHelperSMTP');
 const EmailTemplates = require('../helpers/emailTemplates');
 const jwt = require('jsonwebtoken');
 const { getBearerToken } = require('../middleware/authorize');
+const DeviceAttestation = require('../models/deviceAttestation');
 
 // how long a generated sso login code can be used
 const SSO_CODE_EXPIRY_SECONDS = 300;
@@ -140,15 +141,22 @@ class AuthController {
     }
   }
 
+  static async getAttestationStatus(req, patientId) {
+    if (APP_ATTEST_ENABLED !== 'true') return {};
+    if ((req.header('x-platform') || '').toLowerCase() !== 'ios') return {};
+    const count = await DeviceAttestation.count({ where: { patientId, revokedAt: null } });
+    return { attestation_required: count === 0 };
+  }
+
   static async login(req, res, next) {
-    try {     
+    try {
       const { email, password } = req.body;
       const getRole = req.header("role") || null;
       let userDetails;
       //Login as Patient after first time
       let { token, user, role } = await AuthService.login({ email, password, getRole });
-    
-      
+
+
       if(getRole){
         if(getRole == "patient"){
           if(role == 1){
@@ -157,7 +165,8 @@ class AuthController {
                 return CommonHelper.sendError(res, STATUS_CODE.HTTP_404_NOT_FOUND, "No patient found with the provided email.");
             }
             userDetails.role = "patient";
-            return CommonHelper.sendSuccess(res, true, STATUS_CODE.HTTP_200_OK, messages.loginSuccess, { token, userDetails });       
+            const attestStatus = await AuthController.getAttestationStatus(req, user.id);
+            return CommonHelper.sendSuccess(res, true, STATUS_CODE.HTTP_200_OK, messages.loginSuccess, { token, userDetails, ...attestStatus });
           }
         }
         if(getRole == "careNavigator"){

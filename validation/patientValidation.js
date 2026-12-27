@@ -133,6 +133,7 @@ const ohcCreatePatientSchema = Joi.object({
     gender: Joi.string().trim().max(20).required(),
     first_name: Joi.string().trim().max(100).required(),
     last_name: Joi.string().trim().max(100).required(),
+     age: Joi.string().trim().max(3).required(),
 });
 
 // ohc-sync call events, company_id is the company the ohc backend verified for its logged in user
@@ -162,6 +163,31 @@ const ohcChatUploadSchema = Joi.object({
     file: Joi.string().max(15 * 1024 * 1024).required(),
 });
 
+const ohcGetOpdSyncSchema = Joi.object({
+    company_id: Joi.number().integer().positive().required(),
+    patient_id: Joi.number().integer().positive().optional(),
+    from_date: Joi.string().trim().isoDate().optional(),
+    to_date: Joi.string().trim().isoDate().optional(),
+    page: Joi.number().integer().min(1).default(1),
+    limit: Joi.number().integer().min(1).max(100).default(20),
+});
+
+const ohcSyncOpdSchema = Joi.object({
+    company_id: Joi.number().integer().positive().required(),
+    email_id: Joi.string().trim().lowercase().email().max(255).required(),
+    phone: Joi.string().trim().pattern(/^\+?[0-9]{7,15}$/).allow('', null).optional(),
+    date_of_birth: Joi.string().trim().max(20).required(),
+    gender: Joi.string().trim().max(20).required(),
+    first_name: Joi.string().trim().max(100).required(),
+    last_name: Joi.string().trim().max(100).required(),
+    age: Joi.string().trim().max(3).required(),
+    opdInfo: Joi.object().allow(null).optional(),
+    opdInfoDetails: Joi.alternatives().try(Joi.array().items(Joi.object()), Joi.object()).allow(null).optional(),
+    doctorOpd: Joi.object().allow(null).optional(),
+    doctorOpdDetails: Joi.alternatives().try(Joi.array().items(Joi.object()), Joi.object()).allow(null).optional(),
+    consumptionRegister: Joi.alternatives().try(Joi.array().items(Joi.object()), Joi.object()).allow(null).optional(),
+});
+
 module.exports = {
     ohcChatUploadSchema,
     ohcCompanyPatientSchema,
@@ -170,4 +196,6 @@ module.exports = {
     createOrUpdatePatientSchema,
     companyPatientListSchema,
     ohcCreatePatientSchema,
+    ohcSyncOpdSchema,
+    ohcGetOpdSyncSchema,
 };

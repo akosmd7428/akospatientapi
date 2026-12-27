@@ -76,6 +76,7 @@ const messages = {
     labTestsFetched: "Lab tests fetched successfully.",
     companyPatientsFetched: "Company patients fetched successfully.",
     ohcPatientCreated: "Patient created successfully.",
+    ohcPatientUpdated: "Patient updated successfully.",
     ohcPatientEmailExists: "A patient with this email already exists.",
     ohcCompanyNotFound: "Company not found or inactive.",
     ohcPatientNotInCompany: "Patient not found in this company.",

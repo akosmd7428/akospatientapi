@@ -193,6 +193,8 @@ class AcrossAssistService {
             total_discount: Math.max(0, amount(order.discountApplied)),
             address: text(order.bookingAddress),
             city: text(order.labCityName),
+            lab_test_date: text(order.bookingDate),
+            lab_test_time: text(order.bookingTime),
         };
         return { payload, patientId: order.patientId, companyId: order.patientCompanyId || order.patientEmployerId };
     }

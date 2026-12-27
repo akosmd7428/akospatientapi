@@ -30,4 +30,9 @@ router.post('/socket-token', syncApiKeyAuth, OhcSyncController.socketToken);
 // chat file of the call (sent on the socket as a messageType 2 message)
 router.post('/chat-upload', syncApiKeyAuth, OhcSyncController.chatUpload);
 
+// sync opd data from the ohc backend: check/create patient, store opd records
+router.post('/sync-opd', syncApiKeyAuth, OhcSyncController.syncOpd);
+// fetch synced opd data: by company, optionally by patient and date range, paginated
+router.get('/get-opd-sync', syncApiKeyAuth, OhcSyncController.getOpdSync);
+
 module.exports = router;

@@ -164,6 +164,24 @@ const otpCode = ({ otp }) =>
     `Your AkosMD OTP is ${otp}`
   );
 
+const welcomeOhcPatient = ({ name, email, tempPassword, loginLink }) =>
+  build(
+    'Welcome to AkosMD – Your Account Has Been Created',
+    'Welcome to AkosMD!',
+    paragraph(`Hello ${esc(name)},`) +
+      paragraph(
+        `An account has been created for you on ${BRAND.name}. You can log in using the credentials below:`
+      ) +
+      detailsTable([['Email', email], ['Temporary Password', tempPassword]]) +
+      (loginLink ? button('Log In to Your Account', loginLink) : '') +
+      paragraph(
+        '<strong>Please change your password after your first login.</strong> ' +
+          'You can also use the "Forgot Password" option to set a new one.'
+      ) +
+      paragraph(`If you did not expect this email, please contact ${supportEmailLink}.`),
+    'Your AkosMD account has been created. Log in with your temporary password.'
+  );
+
 const dependentInvite = ({ link }) =>
   build(
     'Welcome To AKOS',
@@ -617,6 +635,7 @@ module.exports = {
   esc,
   emailVerification,
   otpCode,
+  welcomeOhcPatient,
   dependentInvite,
   prescriptionReady,
   appointmentRequested,

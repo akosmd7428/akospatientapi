@@ -34,6 +34,8 @@ const portalModuleRoutes = require('./routes/portalModuleRoutes');
 const acrossAssistRoutes = require('./routes/acrossAssistRoutes');
 const abdmRoutes = require('./abdm/routes/abdmRoutes');
 const abdmCallbackRoutes = require('./abdm/routes/callbackRoutes');
+const appAttestRoutes = require('./routes/appAttestRoutes');
+const mchemistSyncRoutes = require('./routes/mchemistSyncRoutes');
 require('./abdm/models'); // Load ABDM models and associations for Sequelize sync
 const initSocket = require('./socket');
 const cors = require('cors');
@@ -81,6 +83,7 @@ const AUTH_PATHS = [
   '/api/connect-access/verify-code',
   '/api/careNavigator/login',
   '/api/labs/verify-call-coupon',
+  '/api/attest/challenge',
 ];
 app.use(AUTH_PATHS, express.json({ limit: '100kb' }));
 app.use(AUTH_PATHS, express.urlencoded({ limit: '100kb', extended: true }));
@@ -97,7 +100,7 @@ const corsOptions = {
   // a trailing "/" in the list is removed, a browser origin never ends with one
   origin: (process.env.CORS_ORIGINS || DEFAULT_CORS_ORIGINS).split(',').map(origin => origin.trim().replace(/\/+$/, '')).filter(Boolean),
   methods: 'GET,HEAD,PUT,PATCH,POST,DELETE',
-  allowedHeaders: ['Content-Type', 'Authorization', 'role', 'companyId', 'x-selected-patient-id'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'role', 'companyId', 'x-selected-patient-id', 'x-platform', 'x-attest-key-id', 'x-attest-assertion'],
 };
 
 app.use(cors(corsOptions));
@@ -156,6 +159,12 @@ app.use('/api/across-assist', acrossAssistRoutes);
 // ABDM integration routes
 app.use('/api/abdm', abdmRoutes);
 app.use('/api/abdm/callback', abdmCallbackRoutes);
+
+// iOS App Attestation
+app.use('/api/attest', appAttestRoutes);
+
+// mChemist purchase sync
+app.use('/api/mchemist', mchemistSyncRoutes);
 
 // uploaded files, served as downloads so an uploaded html/svg can never run in the api origin
 app.use('/assets', express.static(path.join(__dirname, 'assets'), {

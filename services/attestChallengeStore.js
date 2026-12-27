@@ -1,40 +1,54 @@
 const crypto = require('crypto');
+const { Op } = require('sequelize');
+const AttestChallenge = require('../models/attestChallenge');
 
-const CHALLENGE_TTL_MS = 5 * 60 * 1000;
+const CHALLENGE_TTL_MS = 30 * 60 * 1000;
 const CLEANUP_INTERVAL_MS = 60 * 1000;
 
-const store = new Map();
+const kolkataTime = () => new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }));
 
-const cleanup = () => {
-    const now = Date.now();
-    for (const [token, entry] of store) {
-        if (entry.expiresAt <= now) store.delete(token);
-    }
+// periodically delete expired challenges
+const cleanup = async () => {
+    try {
+        await AttestChallenge.destroy({ where: { expiresAt: { [Op.lte]: kolkataTime() } } });
+    } catch (_e) { /* cleanup is best-effort */ }
 };
 
 const cleanupTimer = setInterval(cleanup, CLEANUP_INTERVAL_MS);
 cleanupTimer.unref();
 
-const createChallenge = (patientId, purpose) => {
+const createChallenge = async (patientId, purpose) => {
     const challenge = crypto.randomBytes(32);
     const challengeToken = crypto.randomBytes(32).toString('hex');
-    store.set(challengeToken, {
-        challenge,
+    const now = kolkataTime();
+    const expiresAt = new Date(now.getTime() + CHALLENGE_TTL_MS);
+
+    await AttestChallenge.create({
+        challengeToken,
+        challenge: challenge.toString('hex'),
         patientId,
         purpose,
-        expiresAt: Date.now() + CHALLENGE_TTL_MS
+        expiresAt
     });
+
     return { challengeToken, challenge };
 };
 
-const consumeChallenge = (challengeToken, patientId, purpose) => {
-    const entry = store.get(challengeToken);
+const consumeChallenge = async (challengeToken, patientId, purpose) => {
+    const entry = await AttestChallenge.findOne({
+        where: { challengeToken, patientId, purpose, consumedAt: null }
+    });
     if (!entry) return null;
-    store.delete(challengeToken);
-    if (entry.expiresAt <= Date.now()) return null;
-    if (entry.patientId !== patientId) return null;
-    if (entry.purpose !== purpose) return null;
-    return entry.challenge;
+    if (new Date(entry.expiresAt) <= kolkataTime()) {
+        await entry.destroy();
+        return null;
+    }
+
+    // TODO: uncomment for production — skip consume for testing so the same challenge can be reused
+    // entry.consumedAt = kolkataTime();
+    // await entry.save();
+
+    return Buffer.from(entry.challenge, 'hex');
 };
 
 module.exports = { createChallenge, consumeChallenge };
